@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="ky">
+<head>
+<meta charset="UTF-8">
+<title>Billiard VIP Timer</title>
+
+<style>
+body{
+ margin:0;
+ font-family:Arial;
+ background: radial-gradient(circle,#063d2d,#02110c);
+ color:#fff;
+}
+
+h1{
+ text-align:center;
+ color:#f5c542;
+}
+
+.card{
+ background:#05251d;
+ margin:15px;
+ padding:20px;
+ border-radius:15px;
+ transition:0.3s;
+ box-shadow:0 0 10px #000;
+}
+
+.card.active{
+ animation:glow 1.2s infinite;
+}
+
+@keyframes glow{
+ 0%{box-shadow:0 0 10px #00ff99;}
+ 50%{box-shadow:0 0 35px #00ff99;}
+ 100%{box-shadow:0 0 10px #00ff99;}
+}
+
+.time{
+ font-size:34px;
+ text-align:center;
+ margin:10px 0;
+}
+
+.info{
+ text-align:center;
+ font-size:13px;
+ opacity:0.8;
+}
+
+.money{
+ text-align:center;
+ font-size:20px;
+ color:#f5c542;
+}
+
+button{
+ padding:10px;
+ margin:5px;
+ border:none;
+ border-radius:8px;
+ cursor:pointer;
+ font-weight:bold;
+}
+
+.start{background:#28a745;color:#fff;}
+.stop{background:#dc3545;color:#fff;}
+.reset{background:#444;color:#fff;}
+.add{background:#f5c542;}
+
+.report{
+ background:#000;
+ margin:20px;
+ padding:15px;
+ border-radius:15px;
+}
+
+</style>
+</head>
+
+<body>
+
+<h1>🎱 Бильярд VIP Таймер</h1>
+
+<div id="app"></div>
+
+<div class="report">
+<h2>📊 ЖАЛПЫ ОТЧЁТ</h2>
+<div id="report"></div>
+<h2 id="total">0 сом</h2>
+</div>
+
+<script>
+
+var tables=[
+ {id:1,name:"Бильярд 1",rate:3.33},
+ {id:2,name:"Бильярд 2",rate:3.33},
+ {id:3,name:"Бильярд 3",rate:3.33},
+ {id:4,name:"Теннис",rate:2.5}
+];
+
+var drinks=[
+ {name:"Султан чай",price:70},
+ {name:"Pepsi 1L",price:100},
+ {name:"Pepsi 2L",price:160}
+];
+
+function formatClock(t){
+ if(!t) return "--:--";
+ var d=new Date(t);
+ return d.getHours().toString().padStart(2,"0")+":"+
+        d.getMinutes().toString().padStart(2,"0");
+}
+
+// UI түзүү
+function init(){
+ var app=document.getElementById("app");
+
+ tables.forEach(function(t){
+
+   var select="";
+   drinks.forEach(function(d){
+     select += "<option value='"+d.price+"'>"+d.name+" "+d.price+" сом</option>";
+   });
+
+   var div=document.createElement("div");
+   div.className="card";
+   div.id="card_"+t.id;
+
+   div.innerHTML=
+   "<h3>"+t.name+"</h3>"+
+   "<div class='info'>Башталышы: <span id='start_"+t.id+"'>--:--</span></div>"+
+   "<div class='info'>Бүткөнү: <span id='stop_"+t.id+"'>--:--</span></div>"+
+
+   "<div class='time' id='time_"+t.id+"'>00:00:00</div>"+
+   "<div class='money' id='sum_"+t.id+"'>0 сом</div>"+
+
+   "<button class='start' onclick='start("+t.id+")'>▶️ Старт</button>"+
+   "<button class='stop' onclick='stop("+t.id+")'>■ Стоп</button>"+
+   "<button class='reset' onclick='reset("+t.id+")'>↺ Тазала</button><br>"+
+
+   "<select id='drink_"+t.id+"'>"+select+"</select>"+
+   "<button class='add' onclick='addDrink("+t.id+")'>+1</button>"+
+
+   "<div id='extra_"+t.id+"'>Кошумча: 0 сом</div>";
+
+   app.appendChild(div);
+ });
+}
+
+init();
+
+// storage
+function get(id){
+ return JSON.parse(localStorage.getItem("t"+id) || "{}");
+}
+
+function set(id,data){
+ localStorage.setItem("t"+id,JSON.stringify(data));
+}
+
+// ACTIONS
+function start(id){
+ var d=get(id);
+ if(d.run) return;
+
+ d.startTime = Date.now();
+ d.run = true;
+ d.startClock = Date.now();
+
+ set(id,d);
+}
+
+function stop(id){
+ var d=get(id);
+ if(!d.run) return;
+
+ var now=Date.now();
+
+ d.totalTime = (d.totalTime||0) + (now - d.startTime);
+ d.run = false;
+ d.stopClock = now;
+
+ set(id,d);
+}
+
+function reset(id){
+ localStorage.removeItem("t"+id);
+}
+
+// drinks
+function addDrink(id){
+ var d=get(id);
+ var price=Number(document.getElementById("drink_"+id).value);
+ d.extra=(d.extra||0)+price;
+ set(id,d);
+}
+
+// LOOP
+function update(){
+
+ var totalAll=0;
+ var report="";
+
+ tables.forEach(function(t){
+
+   var d=get(t.id);
+
+   var time=d.totalTime||0;
+
+   if(d.run){
+     time += Date.now() - d.startTime;
+     document.getElementById("card_"+t.id).classList.add("active");
+   }else{
+     document.getElementById("card_"+t.id).classList.remove("active");
+   }
+
+   var sec=Math.floor(time/1000);
+   var h=Math.floor(sec/3600);
+   var m=Math.floor((sec%3600)/60);
+   var s=sec%60;
+
+   document.getElementById("time_"+t.id).innerText =
+     String(h).padStart(2,"0")+":"+
+     String(m).padStart(2,"0")+":"+
+     String(s).padStart(2,"0");
+
+   // 💰 АКЧА ЭСЕП (реал тайм!)
+   var minutes = time / 60000; // ЭМИ realtime!
+   var sum = (minutes * t.rate) + (d.extra||0);
+
+   document.getElementById("sum_"+t.id).innerText =
+     sum.toFixed(1)+" сом";
+
+   document.getElementById("extra_"+t.id).innerText =
+     "Кошумча: "+(d.extra||0)+" сом";
+
+   document.getElementById("start_"+t.id).innerText =
+     formatClock(d.startClock);
+
+   document.getElementById("stop_"+t.id).innerText =
+     formatClock(d.stopClock);
+
+   totalAll += sum;
+
+   report += t.name+" : "+sum.toFixed(1)+" сом<br>";
+ });
+
+ document.getElementById("report").innerHTML = report;
+ document.getElementById("total").innerText =
+   "ЖАЛПЫ: "+totalAll.toFixed(1)+" сом";
+}
+
+setInterval(update,1000);
+
+</script>
+
+</body>
+</html>
